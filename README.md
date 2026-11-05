@@ -140,6 +140,21 @@ even with a seed. `ASSEMBLY_SEED` in `R/assemble.R` is set immediately before
 each combination, which does not make the result equal to a monolithic run but
 does make this one repeatable.
 
+## Display values of an older store
+
+From `bayesnec` PR #557, a fit with a group term that spans the concentration
+series stores its bands and no-effect summaries read from the observed levels of
+that term. A store assembled before that change contains them computed on the
+earlier basis, and `summary()` and the plots warn on them. The shim therefore passes each such
+fit through `amend()` before returning it, which rebuilds those values from the
+stored draws without sampling, so the render reads what `bnec()` now returns.
+On a workstation on 2026-11-05 the rebuild took 37 and 49 minutes for the
+`ogl(plate)` and `pgl(plate)` sets of 15 equations on 17 plates, with three
+rebuilds running at once, and `example8` has five such sets. A store assembled
+after the change needs no rebuild, and the shim then returns each fit
+unchanged. `analysis/rebuild_display.R` applies the same rebuild once and
+writes the result to a new store, so that a render against it rebuilds nothing.
+
 ## Running it
 
 ```sh
@@ -202,5 +217,6 @@ this.
 | `analysis/run_unit.R` | fit one unit |
 | `analysis/assemble_store.R` | assemble the store |
 | `analysis/run_joint.R` | fit the joint refits, after the store is assembled |
+| `analysis/rebuild_display.R` | rebuild the display values of an older store's fits, once |
 | `analysis/build_shim.R` | generate `shim/fit_store.R` for copying into `bayesnec` |
 | `shim/fit_store.R` | generated; belongs in `bayesnec/vignettes/` |
