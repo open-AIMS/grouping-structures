@@ -1,0 +1,38 @@
+#!/bin/bash
+#SBATCH --job-name=grp-rebuild
+#SBATCH --partition=cpuq
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=96GB
+#SBATCH --time=4-00:00:00
+#SBATCH --output=logs/grp-rebuild-%j.log
+#
+#   sbatch hpc/run.rebuild <store> <out>
+#
+# Rebuilds the display and no-effect values of every fit in <store> with
+# analysis/rebuild_display.R, against the job library, and writes the result to
+# <out>. Nothing is sampled. Point the render at <out> with GRP_STORE.
+#
+# The rebuild runs one fit at a time, and a workstation took 37 to 88 minutes
+# for each large set, so the time limit allows for every set needing it.
+# --mem matches run.render, which holds the same objects.
+
+set -euo pipefail
+STUDY="${GRP_STUDY:-/export/scratch/$USER/grouping-structures}"
+source "$STUDY/hpc/job-common.sh"
+
+FROM="${1:?usage: sbatch hpc/run.rebuild <store> <out>}"
+TO="${2:?usage: sbatch hpc/run.rebuild <store> <out>}"
+[ -d "$STUDY/$FROM" ] || { echo "no store at $STUDY/$FROM" >&2; exit 1; }
+# Keep the source store intact: earlier renders were read from it.
+[ "$FROM" != "$TO" ] || { echo "write the rebuild to a new store" >&2; exit 1; }
+
+grp_check_bayesnec
+echo "=== $(date -Is) rebuilding $FROM into $TO"
+singularity exec -B "$STUDY":"$STUDY" --pwd "$STUDY" "${RENV[@]}" \
+  --env BAYESNEC_STAN_CACHE="$CACHE" \
+  --env SLURM_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-4}" \
+  "$SIF" Rscript analysis/rebuild_display.R "$FROM" "$TO"
+echo "=== $(date -Is) $TO:"
+ls -la "$STUDY/$TO/"
