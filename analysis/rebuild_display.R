@@ -1,4 +1,4 @@
-## Rebuild the observed-level display values of a store's fits, once.
+## Rebuild the display and no-effect values of a store's fits, once.
 ##
 ##   Rscript analysis/rebuild_display.R <store> [<out>]
 ##
