@@ -31,13 +31,14 @@ singularity exec -B "$STUDY":"$STUDY" --pwd "$SRC" "${RENV[@]}" \
   --env BAYESNEC_PRECOMPILE_PACKAGE=installed \
   --env BAYESNEC_STAN_CACHE="$CACHE" \
   --env BAYESNEC_FIT_STORE="$STORE_DIR" \
+  --env BAYESNEC_QUANTISE_FIGURES="${BAYESNEC_QUANTISE_FIGURES:-true}" \
   --env SLURM_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-8}" \
   "$SIF" Rscript vignettes/precompile.R example8
 
 # Reached only when precompile.R exited zero, which it does not where a chunk
 # errored.
 rm -rf "$OUT"; mkdir -p "$OUT"
-cp "$SRC/vignettes/example8.Rmd" "$OUT/"
+cp "$SRC/vignettes/articles/example8.Rmd" "$OUT/"
 find "$SRC/vignettes" -name 'vignette-fig-*.png' -newer "$STARTED" \
   -exec cp {} "$OUT/" \;
 {

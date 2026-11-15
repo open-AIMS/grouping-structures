@@ -46,8 +46,8 @@ VERSION=$(git -C "$BAYESNEC_REPO" show "$COMMIT:DESCRIPTION" |
           sed -n 's/^Version: //p')
 rm -rf .bayesnec-src; mkdir -p .bayesnec-src
 git -C "$BAYESNEC_REPO" archive "$COMMIT" | tar -x -C .bayesnec-src
-[ -f .bayesnec-src/vignettes/example8.Rmd.orig ] || {
-  echo "$BAYESNEC_REF does not carry vignettes/example8.Rmd.orig" >&2; exit 1; }
+[ -f .bayesnec-src/vignettes/articles/example8.Rmd.orig ] || {
+  echo "$BAYESNEC_REF does not carry vignettes/articles/example8.Rmd.orig" >&2; exit 1; }
 
 { echo "ref: $BAYESNEC_REF"
   echo "commit: $COMMIT"

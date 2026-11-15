@@ -38,7 +38,7 @@ singularity exec -B "$STUDY":"$STUDY" --pwd "$SRC" "${RENV[@]}" "$SIF" \
 grp_check_bayesnec
 
 echo "=== $(date -Is) building the manifest"
-grp_r analysis/build_manifest.R "$SRC/vignettes/example8.Rmd.orig"
+grp_r analysis/build_manifest.R "$SRC/vignettes/articles/example8.Rmd.orig"
 
 echo "=== $(date -Is) checking that the shim asks for the manifest's keys"
 grp_r analysis/check_keys.R
