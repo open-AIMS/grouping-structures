@@ -27,11 +27,12 @@ OUT="$STUDY/render/${GRP_STORE:-store}"
 STARTED="$STUDY/logs/grp-render-started-${SLURM_JOB_ID:-single}"
 touch "$STARTED"
 
+# The image has no magick, so quantise the fetched figures locally.
 singularity exec -B "$STUDY":"$STUDY" --pwd "$SRC" "${RENV[@]}" \
   --env BAYESNEC_PRECOMPILE_PACKAGE=installed \
   --env BAYESNEC_STAN_CACHE="$CACHE" \
   --env BAYESNEC_FIT_STORE="$STORE_DIR" \
-  --env BAYESNEC_QUANTISE_FIGURES="${BAYESNEC_QUANTISE_FIGURES:-true}" \
+  --env BAYESNEC_QUANTISE_FIGURES="${BAYESNEC_QUANTISE_FIGURES:-false}" \
   --env SLURM_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-8}" \
   "$SIF" Rscript vignettes/precompile.R example8
 
