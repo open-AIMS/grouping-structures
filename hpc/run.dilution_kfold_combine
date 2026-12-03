@@ -1,0 +1,17 @@
+#!/bin/bash
+#SBATCH --job-name=dilution-kfold-combine
+#SBATCH --partition=cpuq
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=24GB
+#SBATCH --time=01:00:00
+#SBATCH --output=logs/dilution-kfold-combine-%j.log
+
+# Combines the folds of the leave-dilutions-out comparison and writes
+# dilution-term-kfold.rds into the store the render reads.
+
+set -euo pipefail
+STUDY="${GRP_STUDY:-/export/scratch/$USER/grouping-structures}"
+source "$STUDY/hpc/job-common.sh"
+grp_r analysis/dilution_kfold_combine.R "${GRP_STORE:-store-596}"

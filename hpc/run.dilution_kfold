@@ -1,0 +1,23 @@
+#!/bin/bash
+#SBATCH --job-name=dilution-kfold
+#SBATCH --partition=cpuq
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16GB
+#SBATCH --time=16:00:00
+#SBATCH --output=logs/dilution-kfold-%x-%A_%a.log
+
+# The leave-dilutions-out comparison in example8 (bayesnec #596). KFOLD_STEP
+# names the script: dilution_kfold_templates (array 1-8) or
+# dilution_kfold_folds (array 1-80).
+
+set -euo pipefail
+STUDY="${GRP_STUDY:-/export/scratch/$USER/grouping-structures}"
+export GRP_STAN_CACHE="$STUDY/stan-cache/${KFOLD_STEP}-${SLURM_ARRAY_TASK_ID:-single}"
+source "$STUDY/hpc/job-common.sh"
+
+[ -f "$LIB/.installed" ] || {
+  echo "bayesnec is not installed in $LIB" >&2; exit 1; }
+
+grp_r "analysis/${KFOLD_STEP}.R" "$SLURM_ARRAY_TASK_ID"
