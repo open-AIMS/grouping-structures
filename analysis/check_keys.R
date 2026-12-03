@@ -41,9 +41,11 @@ asked <- character(0)
 # it returns after reading it, so a joint refit downstream reads the same
 # attribute here as it would at a render -- which is what makes this check cover
 # the joint path rather than a convenience arranged for it.
+# Only fit keys are recorded: the vignette also reads stored results that are
+# not fits (e.g. dilution-term-kfold.rds), which no unit produces.
 assign("readRDS", function(file, ...) {
   key <- sub("\\.rds$", "", basename(file))
-  asked <<- c(asked, key)
+  if (grepl("^[0-9a-f]{16}$", key)) asked <<- c(asked, key)
   structure(list(key = key), class = c("bayesmanecfit", "bnecfit"))
 }, envir = globalenv())
 
