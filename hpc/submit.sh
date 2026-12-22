@@ -9,7 +9,7 @@
 # vignette, and the keys have been checked against it. The assembly waits on the
 # array because a store assembled from part of a model set would be a different
 # model average with nothing to say so. The joint refits wait on the assembly
-# because bnec_joint() is handed the assembled object, not the units it was
+# because refit_joint() is handed the assembled object, not the units it was
 # assembled from.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

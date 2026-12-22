@@ -2,8 +2,8 @@
 ##
 ##   Rscript analysis/run_joint.R [key ...]
 ##
-## bnec_joint() refits a bayesnecgroupfit as one model with each curve parameter
-## dummy-coded by level. What it is handed is the fit an earlier call in the
+## refit_joint() refits a bayesnecgroupfit as one model with each curve
+## parameter dummy-coded by level. What it is handed is the fit an earlier call in the
 ## vignette produced, so it cannot be an array task: the array's tasks are
 ## independent by construction, and this one needs its prerequisite fitted and
 ## then reassembled. It runs here instead, in a job chained behind the assembly,
@@ -81,7 +81,7 @@ for (i in order(jt$expr_index)) {
   # prefix runs rather than after. What sits between the two calls then runs on
   # it here exactly as it will at the render: example8 screens every grouped fit
   # with screen_models(), which rebinds the same variable and can change which
-  # equation holds the most weight -- and so which equation bnec_joint() picks.
+  # equation holds the most weight -- and so which equation refit_joint() picks.
   # Substituting the stored object straight into the joint call instead would
   # refit the unscreened fit while the vignette's visible code said otherwise,
   # and the key would agree either way, because neither the joint call nor the

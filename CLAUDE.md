@@ -44,7 +44,7 @@ file exists, so resubmitting the whole array fits exactly the ones that changed.
 
 ## A joint refit is keyed on its prerequisite
 
-`bnec_joint()` takes a fitted object rather than data, so its key is the
+`refit_joint()` takes a fitted object rather than data, so its key is the
 normalised call plus the key of the fit it refits. `R/keys.R` names those
 functions in `FIT_FUNS_ON_FIT` and gives them `joint_key()` in place of
 `fit_key()`; `object` is dropped from the deparsed arguments the way `data`
@@ -56,7 +56,7 @@ earlier fit call that assigned it, and refuses by name where there is none. The
 shim reads an attribute, `fit_store_key`, which it stamps on every object it
 returns.
 
-The key covers the two calls and not the code between them. A `bnec_joint()`
+The key covers the two calls and not the code between them. A `refit_joint()`
 call written after the `screen_models()` chunk that rebinds its prerequisite
 refits a different object and keys to the same string as one written before it,
 so the render would load a refit of the other object without saying so.
@@ -97,12 +97,12 @@ first, which `submit.sh` does.
 Section 12 rule 6 of the global file, and `bayesnec/CLAUDE.md` for the specifics.
 `bayesnec` has 23 model equations and ten of them are NEC models, so "the nec
 model" never identifies one: name `nec3param`, `nec4param` or `ecxll3`.
-`bayesnec` and `brms` are packages; `bnec()`, `bnec_group()` and `brm()` are
+`bayesnec` and `brms` are packages; `bnec()`, `refit_joint()` and `brm()` are
 functions.
 
 ## A joint refit can go stale without changing its key
 
-`bnec_joint()` is keyed on its own call and the key of the fit it refits, and
+`refit_joint()` is keyed on its own call and the key of the fit it refits, and
 neither changes when `bayesnec` changes how a joint refit is built. The package
 version does not catch it either: the per-level-equation correction of #388 and
 the one-equation implementation before it are both 2.1.3.39, so
@@ -111,7 +111,7 @@ the refit because its store file exists, and the render reads a fit built by
 code that no longer exists.
 
 Nothing detects this. Delete the joint refit's `.rds` from the store, on the
-cluster and locally, whenever `bnec_joint()` itself changes, and let the job
+cluster and locally, whenever `refit_joint()` itself changes, and let the job
 rebuild it. Measured on 2026-09-19: the herbicide refit was rebuilt this way
 after the correction, and the stale file would otherwise have been kept.
 

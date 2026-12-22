@@ -10,7 +10,7 @@
 
 # The vignette's joint refits, on a dependency behind the assembly.
 #
-# bnec_joint() is handed the object bnec_group() returned, so it cannot run in
+# refit_joint() is handed the grouped fit bnec() returned, so it cannot run in
 # the units array: every task there is independent by construction, and this one
 # needs its prerequisite fitted and then reassembled. It runs here, reading the
 # prerequisite out of the store.

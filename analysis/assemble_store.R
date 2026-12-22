@@ -130,27 +130,30 @@ for (key in names(mf$calls)) {
   subs <- Find(Negate(is.null),
                lapply(records[ok], function(r) attr(r$fit, "bnec_record")$substitutions))
 
-  fit <- if (identical(fn, "bnec")) {
+  by_level <- is_factorised_levels(mcl, fn, env)
+  fit <- if (identical(fn, "bnec") && !by_level && !is_factorised(mcl, env)) {
     rec <- model_set_record(mcl$formula, data, mcl$family, env)
     attach_unit_records(bayesnec:::attach_bnec_record(
       bayesnec:::attach_failed_models(
         assemble_models(stats::setNames(units[ok], rows$model[ok]), call_args),
         failed),
       rec$requested, rec$attempted, rec$excluded, subs), units[ok])
-  } else if (identical(fn, "bnec_group")) {
+  } else if (by_level) {
     plan <- group_plan(mcl, data, env)
+    level_formula <- strip_crf_by(mcl$formula)
     level_fits <- lapply(plan$levels, function(lev) {
       sel <- rows$level == lev & ok
       lf <- assemble_models(stats::setNames(units[sel], rows$model[sel]), call_args)
       lvl_failed <- failed[rows$model[rows$level == lev & !ok]]
       if (length(lvl_failed)) lf <- bayesnec:::attach_failed_models(lf, lvl_failed)
-      # Per level, because bnec_group() fits each level with its own bnec()
-      # call on its own subset, and check_models() can drop different
-      # equations on different levels.
+      # Per level, because bnec() fits each level with its own bnec() call on
+      # its own subset, with the formula without `by`, and check_models() can
+      # drop different equations on different levels.
       sub_data <- data[plan$grp == lev, , drop = FALSE]
       penv <- new.env(parent = env)
       assign(".plan_family", plan$family, envir = penv)
-      rec <- model_set_record(mcl$formula, sub_data, quote(.plan_family), penv)
+      rec <- model_set_record(level_formula, sub_data, quote(.plan_family),
+                              penv)
       attach_unit_records(
         bayesnec:::attach_bnec_record(lf, rec$requested, rec$attempted,
                                       rec$excluded, subs),

@@ -1,14 +1,15 @@
 ## Splitting a fit call into the smallest pieces that can be run on their own,
 ## and running one of them.
 ##
-## A unit is one equation of one model set, on one level where the call is a
-## bnec_group() one. That is the finest grain bayesnec supports being reassembled
+## A unit is one equation of one model set, on one level where the call fits
+## the levels of a `by` column separately (bnec() with `crf(..., by = )` and
+## `factorise = TRUE`). That is the finest grain bayesnec supports being reassembled
 ## at: c.bnecfit() builds a bayesmanecfit out of separately fitted equations, and
 ## a bayesnecgroupfit is a plain list of per-level fits. The wall clock of the
 ## whole vignette then becomes the wall clock of its slowest single equation
 ## rather than the sum of all 189.
 ##
-## A call this cannot decompose -- anything that is not bnec() or bnec_group() --
+## A call this cannot decompose -- a joint refit, or a factorised hurdle fit --
 ## becomes one unit holding the whole call. It is still run in parallel with
 ## every other call; it simply does not divide any further.
 
@@ -54,18 +55,56 @@ set_crf_model <- function(e, model) {
   e
 }
 
-## The family bnec_group() settles on for every level, and the level sizes.
+## Whether a matched bnec() call has `factorise = TRUE`.
+is_factorised <- function(cl, env) {
+  !is.null(cl$factorise) && isTRUE(eval(cl$factorise, env))
+}
+
+## The `by` column a formula expression names in crf(), or NULL. Read as
+## bayesnec reads it, from the formula without evaluating the column.
+crf_by <- function(formula_expr, env) {
+  bayesnec:::get_by_from_formula(
+    bayesnec::bayesnecformula(eval(formula_expr, env)))
+}
+
+## Whether a matched call fits each level of a `by` column as a separate model,
+## which is what this compendium divides into per-level units.
+is_factorised_levels <- function(cl, fn_name, env) {
+  identical(fn_name, "bnec") && is_factorised(cl, env) &&
+    !is.null(crf_by(cl$formula, env))
+}
+
+## The formula expression with `by` taken out of crf(): the formula each level
+## is fitted with. Works on the unevaluated expression, so that a unit's call is
+## the call the vignette wrote less `by`, and for a call written before `by`
+## existed, the same call. A positional `by` is found as bayesnec finds it.
+strip_crf_by <- function(e) {
+  if (!is.call(e)) return(e)
+  if (identical(as.character(e[[1L]])[1L], "crf")) {
+    positions <- e
+    for (i in seq_along(e)[-1L]) positions[[i]] <- i
+    at <- match.call(bayesnec:::crf, positions)$by
+    return(if (is.null(at)) e else e[-at])
+  }
+  for (i in seq_along(e)) {
+    if (!is.null(e[[i]]) && is.call(e[[i]])) e[[i]] <- strip_crf_by(e[[i]])
+  }
+  e
+}
+
+## The family a factorised fit by level settles on for every level, and the
+## level sizes.
 ##
-## bnec_group() chooses the family once from the whole response and hands the
+## bnec() chooses the family once from the whole response and hands the
 ## same one to every level, so a per-level task that let bnec() choose again
 ## could get a different family on a level whose response happens to look
-## different. These three lines mirror R/bnec_group.R on dev, through the same
+## different. These lines mirror R/factorised_levels.R, through the same
 ## internals it uses. ::: is used deliberately: this is a compendium and not a
 ## package, R CMD check never reads it, and a parallel implementation of
 ## set_distribution() would be the wrong answer the moment the package changed.
 group_plan <- function(cl, data, env) {
-  form <- bayesnec::bayesnecformula(eval(cl$formula, env))
-  group_var <- eval(cl$group_var, env)
+  group_var <- crf_by(cl$formula, env)
+  form <- bayesnec::bayesnecformula(eval(strip_crf_by(cl$formula), env))
   grp <- factor(data[[group_var]])
   mod_dat <- stats::model.frame(form, data = data)
   link_source <- bayesnec:::family_link_source(cl$family, env = env)
@@ -75,8 +114,8 @@ group_plan <- function(cl, data, env) {
     tr <- bayesnec:::retrieve_var(mod_dat, "trials_var")
     fam <- bayesnec:::set_distribution(y, support_integer = TRUE, trials = tr)
   }
-  # Two forms of the same family are kept. bnec_group() hands the marked one to
-  # every bnec() call -- the mark is what keeps validate_family() idempotent, so
+  # Two forms of the same family are kept. bnec() hands the marked one to
+  # every level's bnec() call -- the mark is what keeps validate_family() idempotent, so
   # passing it is what stops the link being reassigned per level -- and stores
   # the unmarked one on the object it returns. A unit that fitted with the
   # unmarked form would be validated a second time and could differ.
@@ -89,7 +128,7 @@ group_plan <- function(cl, data, env) {
 }
 
 ## pseudobma unless the call asked for something else, which is the rule
-## bnec_group() applies. Recorded rather than read back off the fits, because
+## a factorised fit by level applies. Recorded rather than read back off the fits, because
 ## the attribute expand_manec() stamps on the weight vector does not survive
 ## row-subsetting and is absent altogether from a level that fitted one equation.
 group_weights_method <- function(cl, env) {
@@ -107,26 +146,29 @@ plan_units <- function(cl, fn_name, data, env) {
     stop("a joint refit is not divided into units and does not run in the ",
          "array; see analysis/run_joint.R.", call. = FALSE)
   }
-  if (identical(fn_name, "bnec")) {
-    models <- expand_model_set(cl$formula, data, cl$family, cl$prior_type, env)
-    data.frame(level = NA_character_, model = models, stringsAsFactors = FALSE)
-  } else if (identical(fn_name, "bnec_group")) {
+  if (is_factorised_levels(cl, fn_name, env)) {
     plan <- group_plan(cl, data, env)
     # The family is referred to by symbol rather than spliced in as a value, so
-    # that bayesnec sees the same kind of expression bnec_group() gives bnec()
+    # that bayesnec sees the same kind of expression bnec() gives each level
     # and resolves the link the same way. See family_link_source() and #256.
     penv <- new.env(parent = env)
     assign(".plan_family", plan$family, envir = penv)
+    level_formula <- strip_crf_by(cl$formula)
     do.call(rbind, lapply(plan$levels, function(lev) {
       sub <- data[plan$grp == lev, , drop = FALSE]
       data.frame(level = lev,
-                 model = expand_model_set(cl$formula, sub, quote(.plan_family),
-                                          cl$prior_type, penv),
+                 model = expand_model_set(level_formula, sub,
+                                          quote(.plan_family), cl$prior_type,
+                                          penv),
                  stringsAsFactors = FALSE)
     }))
+  } else if (identical(fn_name, "bnec") && !is_factorised(cl, env)) {
+    models <- expand_model_set(cl$formula, data, cl$family, cl$prior_type, env)
+    data.frame(level = NA_character_, model = models, stringsAsFactors = FALSE)
   } else {
-    # Not decomposable: bnec_hurdle() fits two model sets of its own and has no
-    # published route back from their parts. It runs whole, as one task.
+    # Not decomposable: a factorised hurdle fit fits two model sets of its own
+    # and has no published route back from their parts. It runs whole, as one
+    # task.
     data.frame(level = NA_character_, model = NA_character_,
                stringsAsFactors = FALSE)
   }
@@ -139,9 +181,10 @@ plan_units <- function(cl, fn_name, data, env) {
 ## bound in; `prereq` is that fit, loaded from the store by run_joint.R.
 ##
 ## Otherwise the call is the vignette's own, with two changes and no others: the formula's
-## model set is narrowed to this unit's equation, and where the call was a
-## bnec_group() one the data is narrowed to this unit's level and the family is
-## passed explicitly. Everything else -- chains, iter, warmup, seed, adapt_delta,
+## model set is narrowed to this unit's equation, and where the call fits the
+## levels of a `by` column separately the data is narrowed to this unit's level,
+## `by` and `factorise` are removed, and the family is passed explicitly. That
+## is the call bnec() makes for each level. Everything else -- chains, iter, warmup, seed, adapt_delta,
 ## the priors bayesnec derives -- is left exactly as the vignette wrote it, which
 ## is what makes the stored fit the fit the vignette's visible code describes.
 run_unit <- function(cl, fn_name, data, env, level = NA, model = NA, plan = NULL,
@@ -158,25 +201,38 @@ run_unit <- function(cl, fn_name, data, env, level = NA, model = NA, plan = NULL
     assign(".prereq_fit", prereq, envir = jenv)
     return(eval(jcl, jenv))
   }
-  if (!identical(fn_name, "bnec") && !identical(fn_name, "bnec_group")) {
+  by_level <- is_factorised_levels(cl, fn_name, env)
+  if (!identical(fn_name, "bnec") || (is_factorised(cl, env) && !by_level)) {
     return(eval(cl, env))
   }
-  ucl <- cl
-  ucl$formula <- set_crf_model(cl$formula, model)
-  if (identical(fn_name, "bnec_group")) {
+  ucl <- unit_call(cl, model, by_level)
+  if (by_level) {
     if (is.null(plan)) plan <- group_plan(cl, data, env)
     data <- data[plan$grp == level, , drop = FALSE]
-    ucl$family <- quote(.plan_family)
-    ucl$group_var <- NULL
   }
-  ucl[[1L]] <- quote(bayesnec::bnec)
-  ucl$data <- quote(.unit_data)
   uenv <- new.env(parent = env)
   assign(".unit_data", data, envir = uenv)
-  if (identical(fn_name, "bnec_group")) {
+  if (by_level) {
     assign(".plan_family", plan$family, envir = uenv)
   }
   eval(ucl, uenv)
+}
+
+## The bnec() call one unit makes, unevaluated: the vignette's matched call with
+## its equation narrowed to `model`, and for a fit by level, `by` and
+## `factorise` removed and the family named by symbol.
+unit_call <- function(cl, model, by_level) {
+  ucl <- cl
+  if (by_level) {
+    ucl$formula <- set_crf_model(strip_crf_by(cl$formula), model)
+    ucl$family <- quote(.plan_family)
+    ucl$factorise <- NULL
+  } else {
+    ucl$formula <- set_crf_model(cl$formula, model)
+  }
+  ucl[[1L]] <- quote(bayesnec::bnec)
+  ucl$data <- quote(.unit_data)
+  ucl
 }
 
 ## The candidate set as requested, as attempted, and what was dropped between.

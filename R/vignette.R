@@ -85,7 +85,7 @@ fit_call_of <- function(e) {
 
 ## The variable a joint refit was handed, as a plain string.
 ##
-## bnec_joint() takes the object an earlier fit call in this vignette returned,
+## refit_joint() takes the object an earlier fit call in this vignette returned,
 ## and the source holds only the symbol it was bound to. A symbol is
 ## required rather than any expression: the compendium has to follow it back to
 ## a call it planned units for, and `screen_models(fits_herb)` or a list element

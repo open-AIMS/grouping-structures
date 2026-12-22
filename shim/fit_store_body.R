@@ -3,7 +3,7 @@
 ## The shim
 ## ---------------------------------------------------------------------------
 ##
-## Replaces bnec(), bnec_group() and bnec_hurdle() for the duration of a
+## Replaces bnec() and refit_joint() for the duration of a
 ## precompile with functions that load a fit from the store instead of running
 ## one. Installed only when BAYESNEC_FIT_STORE names a directory, so an ordinary
 ## precompile is untouched.
@@ -190,7 +190,7 @@ fit_store_rebuild_display <- function(obj) {
 ## Read off the object rather than off the symbol, because the symbol is not
 ## evidence: a variable rebound between the grouped fit and the joint refit would
 ## still be called `fits_herb`. The stamp is only on an object this shim
-## returned, so a missing one means the fit reaching bnec_joint() is not the one
+## returned, so a missing one means the fit reaching refit_joint() is not the one
 ## the compendium planned against, and that is reported rather than guessed
 ## around.
 fit_store_prereq_key <- function(mcl, fn_name, caller) {

@@ -13,14 +13,14 @@
 ## Kept free of every dependency but digest, because this file is copied verbatim
 ## into bayesnec and has to behave identically there.
 
-FIT_FUNS <- c("bnec", "bnec_group", "bnec_hurdle", "bnec_joint")
+FIT_FUNS <- c("bnec", "refit_joint")
 
 ## The fitting functions whose first argument is a fitted object rather than a
-## data frame. bnec_joint() refits a bayesnecgroupfit or a bayesnechurdlefit as
+## data frame. refit_joint() refits a bayesnecgroupfit or a bayesnechurdlefit as
 ## one model, so what it is handed is the result of an earlier call in the same
 ## vignette. There is no `data` to digest, and keying on the call alone would
 ## file two joint refits of two different grouped fits under one key.
-FIT_FUNS_ON_FIT <- c("bnec_joint")
+FIT_FUNS_ON_FIT <- c("refit_joint")
 
 ## bayesnec::bnec -> "bnec"; bnec -> "bnec"; anything else -> NA.
 fit_fun_name <- function(e) {
@@ -48,7 +48,7 @@ fit_fun_name <- function(e) {
 ## identifies that fit is its own key rather than the symbol the vignette
 ## happened to bind it to. joint_key() digests the key in its place.
 ##
-## bnec_joint() is a generic, and the definition matched against here is the
+## refit_joint() is a generic, and the definition matched against here is the
 ## generic rather than the method, so only `object` is named by match.call() and
 ## everything else keeps whatever name the call gave it. Matching against the
 ## method would normalise `model` and `formula` as well, but it would mean the
@@ -94,7 +94,7 @@ fit_key <- function(cl, data, fn_name = fit_fun_name(cl)) {
 ## A joint refit is keyed on its call and on the key of the fit it refits.
 ##
 ## The dependency is part of the identity rather than beside it: change the
-## bnec_group() call and its key changes, so the joint refit's key changes with
+## grouped fit's call and its key changes, so the joint refit's key changes with
 ## it and the render stops at the joint chunk instead of loading a refit of the
 ## previous draft. That is the same contract the data digest keeps for every
 ## other call in the store, reached the only way it can be reached for a call

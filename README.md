@@ -7,7 +7,7 @@ tasks and stored so that the vignette can be built without fitting anything.
 ## Background
 
 `example8` fits 189 models: five model-averaged sets over the whole candidate
-list, two deliberate two-equation contrasts, and two `bnec_group()` calls that
+list, two deliberate two-equation contrasts, and two grouped calls, `bnec()` with `crf(..., by = )` and `factorise = TRUE`, that
 fit a complete set at each of seven and two levels. Run in sequence on the four
 cores a precompile job asks for, that is the better part of a day — longer than
 the walltime, and far longer than a vignette should take to rebuild after a
@@ -56,8 +56,8 @@ any sampling starts.
 
 ## The unit of work
 
-One unit is one equation of one model set, on one level where the call is a
-`bnec_group()` one. That is the finest grain `bayesnec` can be reassembled at:
+One unit is one equation of one model set, on one level where the call fits the
+levels of a `by` column separately. That is the finest grain `bayesnec` can be reassembled at:
 `expand_manec()` builds a `bayesmanecfit` from separately fitted equations, and a
 `bayesnecgroupfit` is a list of per-level fits. The 189 units divide as:
 
@@ -74,14 +74,14 @@ parallel with every other call; it simply does not divide further.
 
 ## A joint refit
 
-`bnec_joint()` refits a `bayesnecgroupfit` as one model with each curve
+`refit_joint()` refits a `bayesnecgroupfit` as one model with each curve
 parameter given a value per level. What it is handed is not data but the object
 an earlier call in the same vignette produced, so it sits outside the array in
 two ways.
 
 Its key is derived from the normalised call and from the key of the fit it
 refits, rather than from a digest of `data`. The dependency is part of the
-identity: a change to the `bnec_group()` call changes that call's key, and the
+identity: a change to the grouped fit's call changes that call's key, and the
 joint refit's key changes with it, so the render stops at the joint chunk rather
 than loading a refit of the previous draft. The compendium reaches the
 prerequisite's key by following the variable the call names back to the earlier
@@ -179,7 +179,7 @@ cluster does not already hold the one `hpc/image.lock` records, and submits.
 | `run.install` | 1 | installs `bayesnec`, builds the manifest against the deployed vignette, and runs the key check as a gate |
 | `run.units` | 189 | one equation each, on a dependency behind the gate |
 | `run.assemble` | 1 | reassembles the nine objects and writes the store |
-| `run.joint` | 1 | fits any `bnec_joint()` call from the assembled store |
+| `run.joint` | 1 | fits any `refit_joint()` call from the assembled store |
 
 The array is idempotent: a unit whose file exists is skipped, so a timed-out
 subset is recovered by resubmitting the same array.

@@ -84,7 +84,7 @@ for (k in fit_at) {
 
   u <- plan_units(mcl, fn, data, env)
   message("  units: ", nrow(u),
-          if (fn == "bnec_group") paste0(" (", length(unique(u$level)), " levels)") else "")
+          if (any(!is.na(u$level))) paste0(" (", length(unique(u$level)), " levels)") else "")
 
   calls[[key]] <- list(key = key, target = target, fn = fn, expr_index = k,
                        chunk = items[[k]]$chunk,

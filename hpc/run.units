@@ -8,8 +8,8 @@
 #SBATCH --time=06:00:00
 #SBATCH --output=logs/grp-%A_%a.log
 
-# One array task = one equation, on one level where the call is a bnec_group()
-# one. This is what the study is for: example8's 189 fits run in sequence are
+# One array task = one equation, on one level where the call fits the levels of
+# a `by` column separately. This is what the study is for: example8's 189 fits run in sequence are
 # most of a day, and run as 189 tasks they are the wall clock of the slowest one.
 #
 # --cpus-per-task=4: a unit is a single equation, so the four chains are the only

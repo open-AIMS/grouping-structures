@@ -71,7 +71,9 @@ if (!identical(key, row$key)) {
        "\n  Re-run analysis/build_manifest.R.", call. = FALSE)
 }
 
-plan <- if (identical(fn, "bnec_group")) group_plan(mcl, data, env) else NULL
+plan <- if (is_factorised_levels(mcl, fn, env)) {
+  group_plan(mcl, data, env)
+}
 t0 <- Sys.time()
 # A failed equation is recorded, not left as a missing file.
 #
