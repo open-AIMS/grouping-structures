@@ -3,7 +3,7 @@
 ## Each equation is the one bnec() fits: a unit passes brm() the seed bnec()
 ## would pass it. The model average is drawn as bnec() draws it, under the
 ## level's seed for a level of a grouped fit and under the call's seed for any
-## other seeded call, both through with_group_seed(). Its weights and its
+## other seeded call, both through with_averaging_seed(). Its weights and its
 ## weighted draw then equal those of the vignette's own call.
 ##
 ## ASSEMBLY_SEED is used only for a call without a seed. bnec() then draws from
@@ -48,7 +48,7 @@ assemble_models <- function(fits, call_args = list(), seed = NULL) {
     set.seed(ASSEMBLY_SEED)
     do.call(bayesnec:::expand_manec, args)
   } else {
-    bayesnec:::with_group_seed(seed, do.call(bayesnec:::expand_manec, args))
+    bayesnec:::with_averaging_seed(seed, do.call(bayesnec:::expand_manec, args))
   }
   if (length(out) == 1L) {
     # bnec() takes this branch too: a set that came down to one equation is a

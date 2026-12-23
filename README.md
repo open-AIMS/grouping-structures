@@ -134,7 +134,7 @@ where the call fits the levels of a `by` column separately, the seed that
 The model average is drawn as `bnec()` draws it. `expand_manec()` draws from
 the random number stream to compute the pseudo-BMA weights and to choose the
 posterior draws each equation contributes. `bnec()` makes those draws under a
-fixed seed through `with_group_seed()`: the level's seed for a level of a
+fixed seed through `with_averaging_seed()`: the level's seed for a level of a
 grouped fit, and the call's `seed` for any other seeded call. `R/assemble.R`
 makes the same call with the same seed, so an assembled set has the weights
 and weighted draws of the vignette's own call. For a call without a seed,

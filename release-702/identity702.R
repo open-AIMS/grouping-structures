@@ -9,9 +9,9 @@
 ## through assemble_set(). A different set.seed() precedes each route, so a
 ## match cannot come from a shared session stream.
 ##
-## Exits 1 if the grouped level differs, because the units of a grouped call
-## would then not be the fits bnec() makes. A difference in the ungrouped set
-## only is reported and does not stop the run: it concerns the assembly alone.
+## Each set is then passed through amend() with a new resolution, which draws
+## the average again under the recorded seed, as screen_models() does at the
+## render. Exits 1 if anything differs.
 
 suppressPackageStartupMessages({
   library(bayesnec)
@@ -74,6 +74,16 @@ compare_set <- function(label, a, b) {
   ok
 }
 
+compare_amended <- function(a, b) {
+  set.seed(5)
+  a2 <- bayesnec::amend(a, resolution = 50)
+  set.seed(6)
+  b2 <- bayesnec::amend(b, resolution = 50)
+  ok <- compare("  mod_stats (weights)", a2$mod_stats, b2$mod_stats)
+  ok <- compare("  w_draw_index", a2$w_draw_index, b2$w_draw_index) && ok
+  compare("  w_pred_vals", a2$w_pred_vals, b2$w_pred_vals) && ok
+}
+
 ## A grouped call: the second level, through the store and through bnec().
 gcl <- quote(bnec(yg | cens(censoring) ~
                     crf(x, c("nec3param", "ecx4param"), by = site) +
@@ -104,6 +114,8 @@ cat("\n")
 grouped_ok <- compare("level seeds", plan$level_seeds, direct$level_seeds)
 grouped_ok <- compare_set(paste0("level \"", lev, "\""), store_level,
                           direct_level) && grouped_ok
+cat("\namend() of level \"", lev, "\" at resolution 50\n", sep = "")
+grouped_ok <- compare_amended(store_level, direct_level) && grouped_ok
 grouped_ok <- compare("unit seed recorded on the fits",
                       vapply(units, function(u) u$call_args$seed %||% NA_integer_,
                              integer(1)),
@@ -129,6 +141,8 @@ store_set <- assemble_set(sunits, list(), sm, dg, env, call_args = list(),
 set.seed(4)
 direct_set <- eval(scl, env)
 ungrouped_ok <- compare_set("ungrouped seeded set", store_set, direct_set)
+cat("\namend() of the ungrouped set at resolution 50\n")
+ungrouped_ok <- compare_amended(store_set, direct_set) && ungrouped_ok
 
 saveRDS(list(store_level = store_level, direct = direct,
              store_set = store_set, direct_set = direct_set,
@@ -137,4 +151,4 @@ saveRDS(list(store_level = store_level, direct = direct,
 cat("\ngrouped level:        ", if (grouped_ok) "IDENTICAL" else "DIFFERS",
     "\nungrouped seeded set: ", if (ungrouped_ok) "IDENTICAL" else "DIFFERS",
     "\n", sep = "")
-quit(save = "no", status = if (grouped_ok) 0L else 1L)
+quit(save = "no", status = if (grouped_ok && ungrouped_ok) 0L else 1L)
