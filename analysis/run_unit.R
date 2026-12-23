@@ -96,11 +96,14 @@ failed <- inherits(fit, "try-error")
 # Observed on a workstation on 2026-09-15: an rstan fit from an interrupted first
 # attempt was reused by a cmdstanr run, and the assembled set mixed the two --
 # different weights and a different EC10, with nothing to say so.
+# The seed is recorded because the unit file name does not include it, and
+# assemble_store.R refuses a level's unit fitted under another seed.
 saveRDS(list(fit = if (failed) NULL else fit,
              failed = failed,
              condition = if (failed) attr(fit, "condition") else NULL,
              task = task, key = row$key, level = row$level,
              model = row$model, minutes = elapsed,
+             seed = unit_seed(mcl, env, row$level, plan),
              backend = getOption("brms.backend"),
              bayesnec = as.character(packageVersion("bayesnec"))),
         out)

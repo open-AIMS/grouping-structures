@@ -20,8 +20,10 @@ cd "$STUDY"
 mkdir -p logs units store
 
 SIF="$STUDY/bayesnec-precompile.sif"
-LIB="$STUDY/lib"
-SRC="$STUDY/bayesnec-src"
+# A run of another bayesnec build sets these, so that the stored fits' library
+# and source are left as they are.
+LIB="${GRP_LIB:-$STUDY/lib}"
+SRC="${GRP_SRC:-$STUDY/bayesnec-src}"
 
 # The image is half of what determines the stored fits, so a job refuses to run
 # against one the branch does not record. The same refusal as bayesnec's

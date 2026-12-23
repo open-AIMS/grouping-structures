@@ -1,20 +1,14 @@
 ## Putting the units back together into the objects the vignette expects.
 ##
-## A model set assembled from separately fitted equations is not bit-identical to
-## one fitted by a single bnec() call, and the difference is worth stating
-## plainly because it is the price of the parallelism.
+## Each equation is the one bnec() fits: a unit passes brm() the seed bnec()
+## would pass it. The model average is drawn as bnec() draws it, under the
+## level's seed for a level of a grouped fit and under the call's seed for any
+## other seeded call, both through with_averaging_seed(). Its weights and its
+## weighted draw then equal those of the vignette's own call.
 ##
-## Each equation is identical: a unit passes the vignette's own `seed` through to
-## brm(), so the equation samples from the same stream whether it was fitted
-## alone or eighteenth in a set. What differs is the model-averaged layer.
-## expand_manec() draws from the session's random number stream to build the
-## averaged prediction grid, and a session that has just fitted seventeen other
-## equations is at a different point in that stream than one that has fitted
-## none. ASSEMBLY_SEED is set immediately before the combination for that reason:
-## it does not make the result equal to a monolithic run, it makes this run
-## repeatable. The same point is documented in bnec()'s own "Fitting a model set
-## in parallel" section, which says that the averaged quantities are not
-## reproduced between a sequential and a parallel run even with a seed.
+## ASSEMBLY_SEED is used only for a call without a seed. bnec() then draws from
+## the session's stream, which no assembly can reproduce, so the seed makes the
+## assembly repeatable without making it equal to a monolithic run.
 ASSEMBLY_SEED <- 228L
 
 ## The equations are combined through expand_manec(), which is the call bnec()
@@ -36,7 +30,8 @@ ASSEMBLY_SEED <- 228L
 ## expand_manec() once per equation, drawing from the stream each time and doing
 ## the averaging work eighteen times to keep the last answer. One call does the
 ## averaging once, which is what bnec() does.
-assemble_models <- function(fits, call_args = list()) {
+## `seed` is the seed bnec() draws the model average under, or NULL.
+assemble_models <- function(fits, call_args = list(), seed = NULL) {
   stopifnot(length(fits) > 0L)
   mod_fits <- unlist(lapply(unname(fits), bayesnec:::recover_prebayesnecfit),
                      recursive = FALSE)
@@ -49,8 +44,12 @@ assemble_models <- function(fits, call_args = list()) {
   for (a in c("x_range", "resolution", "sig_val", "loo_controls")) {
     if (!is.null(call_args[[a]])) args[[a]] <- call_args[[a]]
   }
-  set.seed(ASSEMBLY_SEED)
-  out <- do.call(bayesnec:::expand_manec, args)
+  out <- if (is.null(seed) || (length(seed) == 1L && is.na(seed))) {
+    set.seed(ASSEMBLY_SEED)
+    do.call(bayesnec:::expand_manec, args)
+  } else {
+    bayesnec:::with_averaging_seed(seed, do.call(bayesnec:::expand_manec, args))
+  }
   if (length(out) == 1L) {
     # bnec() takes this branch too: a set that came down to one equation is a
     # bayesnecfit, expanded through expand_nec() rather than left as a
@@ -84,6 +83,7 @@ assemble_models <- function(fits, call_args = list()) {
 ## check_models() returned and the manifest recorded. It decides the row order of
 ## mod_stats and so the order weights are reported in, and a table in the
 ## vignette that named its rows by position would otherwise be silently wrong.
+## The elements are in the order fit_factorised_levels() gives them.
 assemble_group <- function(level_fits, plan, formula_expr, data, env) {
   out <- list(fits = level_fits,
               group_var = plan$group_var,
@@ -92,9 +92,67 @@ assemble_group <- function(level_fits, plan, formula_expr, data, env) {
               data = data,
               family = plan$family_stored,
               n = plan$n,
-              weights_method = plan$weights_method)
+              weights_method = plan$weights_method,
+              level_seeds = plan$level_seeds)
   class(out) <- c("bayesnecgroupfit", "bnecfit")
   out
+}
+
+## One model-averaged set from the units of an ungrouped bnec() call.
+##
+## `units` holds the fitted units, named by equation, in the order bnec()
+## fits them; `failed` the failure records of the equations that did not fit;
+## `subs` the response substitutions the units recorded.
+assemble_set <- function(units, failed, mcl, data, env, call_args,
+                         subs = NULL) {
+  rec <- model_set_record(mcl$formula, data, mcl$family, env)
+  attach_unit_records(bayesnec:::attach_bnec_record(
+    bayesnec:::attach_failed_models(
+      assemble_models(units, call_args, seed = unit_seed(mcl, env)),
+      failed),
+    rec$requested, rec$attempted, rec$excluded, subs), unname(units))
+}
+
+## One level of a call that fits the levels of a `by` column separately,
+## drawn under the level's seed. Arguments as for assemble_set(), for the
+## level's units only.
+assemble_level <- function(units, failed, level, plan, mcl, data, env,
+                           call_args, subs = NULL) {
+  lf <- assemble_models(units, call_args, seed = level_seed(plan, level))
+  if (length(failed)) lf <- bayesnec:::attach_failed_models(lf, failed)
+  # Per level, because bnec() fits each level with its own bnec() call on
+  # its own subset, with the formula without `by`, and check_models() can
+  # drop different equations on different levels.
+  sub_data <- data[plan$grp == level, , drop = FALSE]
+  penv <- new.env(parent = env)
+  assign(".plan_family", plan$family, envir = penv)
+  rec <- model_set_record(strip_crf_by(mcl$formula), sub_data,
+                          quote(.plan_family), penv)
+  attach_unit_records(
+    bayesnec:::attach_bnec_record(lf, rec$requested, rec$attempted,
+                                  rec$excluded, subs),
+    unname(units))
+}
+
+## Refuse units fitted under a seed other than the one bnec() would use. The
+## unit file name does not include the seed, so units left by a run under
+## other seeds would otherwise be reused without notice.
+check_unit_seeds <- function(records, rows, target, mcl, env, plan = NULL) {
+  want <- lapply(seq_len(nrow(rows)), function(i) {
+    unit_seed(mcl, env, rows$level[i], plan)
+  })
+  have <- lapply(records, `[[`, "seed")
+  bad <- !mapply(identical, have, want)
+  if (any(bad)) {
+    seed_text <- function(x) if (is.null(x)) "not recorded" else format(x)
+    stop("units of ", target, " were not fitted under the seed bnec() uses:\n",
+         paste0("  ", rows$level[bad], " ", rows$model[bad], ": seed ",
+                vapply(have[bad], seed_text, ""),
+                ", expected ", vapply(want[bad], seed_text, ""),
+                collapse = "\n"),
+         "\n  Fit them into a new GRP_UNITS directory.", call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 unit_path <- function(root, key, level, model) {

@@ -124,7 +124,38 @@ group_plan <- function(cl, data, env) {
   list(group_var = group_var, levels = levels(grp),
        family = marked, family_stored = bayesnec:::unmark_family(marked),
        n = as.integer(counts[levels(grp)]), grp = grp,
-       weights_method = group_weights_method(cl, env))
+       weights_method = group_weights_method(cl, env),
+       level_seeds = group_seeds(cl, nlevels(grp), env))
+}
+
+## The seed of each level, as fit_factorised_levels() derives them from the
+## call's `seed`, in the order of levels(). Each level fits its equations and
+## draws its model average under its own seed.
+##
+## Without `seed`, bnec() draws the level seeds from the session's stream, so
+## each array task would draw different ones; such a call is refused.
+group_seeds <- function(cl, n_levels, env) {
+  seed <- if (is.null(cl$seed)) NULL else eval(cl$seed, env)
+  if (is.null(seed) || (length(seed) == 1L && is.na(seed))) {
+    stop("a call that fits the levels of a `by` column separately needs ",
+         "`seed`: without one, bnec() draws each level's seed from the ",
+         "session, and no unit could reproduce it.", call. = FALSE)
+  }
+  bayesnec:::group_level_seeds(n_levels, seed)
+}
+
+## The seed one level's units are fitted with.
+level_seed <- function(plan, level) {
+  i <- match(level, plan$levels)
+  if (is.na(i)) stop("no level \"", level, "\" in the plan", call. = FALSE)
+  plan$level_seeds[[i]]
+}
+
+## The seed a unit's bnec() call passes: the level's seed where the call fits
+## the levels of a `by` column separately, and the call's own otherwise.
+unit_seed <- function(cl, env, level = NA, plan = NULL) {
+  if (!is.null(plan) && !is.na(level)) return(level_seed(plan, level))
+  if (is.null(cl$seed)) NULL else eval(cl$seed, env)
 }
 
 ## pseudobma unless the call asked for something else, which is the rule
@@ -180,13 +211,14 @@ plan_units <- function(cl, fn_name, data, env) {
 ## and no data of its own, so the call is evaluated whole with the fit it refits
 ## bound in; `prereq` is that fit, loaded from the store by run_joint.R.
 ##
-## Otherwise the call is the vignette's own, with two changes and no others: the formula's
-## model set is narrowed to this unit's equation, and where the call fits the
-## levels of a `by` column separately the data is narrowed to this unit's level,
-## `by` and `factorise` are removed, and the family is passed explicitly. That
-## is the call bnec() makes for each level. Everything else -- chains, iter, warmup, seed, adapt_delta,
-## the priors bayesnec derives -- is left exactly as the vignette wrote it, which
-## is what makes the stored fit the fit the vignette's visible code describes.
+## Otherwise the call is the vignette's own, with the formula's model set
+## narrowed to this unit's equation. Where the call fits the levels of a `by`
+## column separately, the data is also narrowed to this unit's level, `by` and
+## `factorise` are removed, the family is passed explicitly, and `seed` is
+## replaced by the level's seed from group_level_seeds(). That is the call
+## fit_factorised_levels() makes for each level. Everything else -- chains,
+## iter, warmup, adapt_delta, the priors bayesnec derives -- is left as the
+## vignette wrote it.
 run_unit <- function(cl, fn_name, data, env, level = NA, model = NA, plan = NULL,
                      prereq = NULL) {
   if (fn_name %in% FIT_FUNS_ON_FIT) {
@@ -205,28 +237,35 @@ run_unit <- function(cl, fn_name, data, env, level = NA, model = NA, plan = NULL
   if (!identical(fn_name, "bnec") || (is_factorised(cl, env) && !by_level)) {
     return(eval(cl, env))
   }
-  ucl <- unit_call(cl, model, by_level)
   if (by_level) {
     if (is.null(plan)) plan <- group_plan(cl, data, env)
     data <- data[plan$grp == level, , drop = FALSE]
   }
+  ucl <- unit_call(cl, model, by_level,
+                   seed = if (by_level) level_seed(plan, level))
   uenv <- new.env(parent = env)
   assign(".unit_data", data, envir = uenv)
   if (by_level) {
     assign(".plan_family", plan$family, envir = uenv)
+    # fit_factorised_levels() seeds the session with the level's seed before
+    # the level's bnec() call.
+    set.seed(level_seed(plan, level))
   }
   eval(ucl, uenv)
 }
 
 ## The bnec() call one unit makes, unevaluated: the vignette's matched call with
 ## its equation narrowed to `model`, and for a fit by level, `by` and
-## `factorise` removed and the family named by symbol.
-unit_call <- function(cl, model, by_level) {
+## `factorise` removed, the family named by symbol and `seed` set to the
+## level's seed.
+unit_call <- function(cl, model, by_level, seed = NULL) {
   ucl <- cl
   if (by_level) {
+    stopifnot(length(seed) == 1L, is.integer(seed))
     ucl$formula <- set_crf_model(strip_crf_by(cl$formula), model)
     ucl$family <- quote(.plan_family)
     ucl$factorise <- NULL
+    ucl$seed <- seed
   } else {
     ucl$formula <- set_crf_model(cl$formula, model)
   }
