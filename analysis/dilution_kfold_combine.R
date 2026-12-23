@@ -2,17 +2,21 @@
 ## writes the object example8 reads: one kfold criterion per metal and term, the
 ## refit diagnostics, and the dilution SDs of the templates.
 ##
-##   Rscript analysis/dilution_kfold_combine.R <store dir>
+##   Rscript analysis/dilution_kfold_combine.R <store dir> [metal ...]
+##
+## The metals default to both. example8 reads only zinc.
 
 suppressPackageStartupMessages(library(bayesnec))
-store <- commandArgs(trailingOnly = TRUE)[[1L]]
+args <- commandArgs(trailingOnly = TRUE)
+store <- args[[1L]]
+metals <- if (length(args) > 1L) args[-1L] else c("Cu", "Zn")
 terms <- c("none", "vertical", "horizontal", "both")
 file_term <- c(none = "none", vertical = "height", horizontal = "position",
                both = "both")
 criteria <- list()
 templates_sd <- list()
 templates_rhat <- list()
-for (metal in c("Cu", "Zn")) {
+for (metal in metals) {
   for (term in terms) {
     parts <- lapply(sprintf("dilution-kfold/parts/%s_%s_%02d.rds", metal, term, 1:10),
                     readRDS)
@@ -25,7 +29,7 @@ for (metal in c("Cu", "Zn")) {
 }
 # Where the vertical deviations of the fit with both terms lie, by dilution
 # step: their mean over plates and the share of plates above the curve.
-vertical_by_step <- lapply(c(Cu = "Cu", Zn = "Zn"), function(metal) {
+vertical_by_step <- lapply(stats::setNames(metals, metals), function(metal) {
   tmpl <- readRDS(file.path("dilution-kfold/templates", paste0(metal, "_both.rds")))
   d <- as.data.frame(brms::as_draws_df(tmpl$fit, variable = "^r_conc_group__ogl",
                                        regex = TRUE))
@@ -42,6 +46,7 @@ out <- list(criteria = criteria, template_sd = templates_sd,
             settings = list(K = 10, iter = 4000, warmup = 2000,
                             bayesnec = as.character(utils::packageVersion("bayesnec"))))
 saveRDS(out, "dilution-kfold/dilution-term-kfold.rds")
+dir.create(store, showWarnings = FALSE, recursive = TRUE)
 saveRDS(out, file.path(store, "dilution-term-kfold.rds"))
 for (metal in names(criteria)) {
   cat("\n==", metal, "\n")
