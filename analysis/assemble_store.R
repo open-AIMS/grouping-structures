@@ -1,11 +1,16 @@
 ## Assemble the units into the store the vignette reads.
 ##
-##   Rscript analysis/assemble_store.R
+##   Rscript analysis/assemble_store.R [key ...]
 ##
 ## One file per fit call, named by the key. A call with units missing is reported
 ## and skipped rather than assembled from part of its set: a model set short an
 ## equation is a different model average, and it would be published without
 ## anything to say so.
+##
+## Given keys, only those calls are assembled and their rows replace theirs in
+## index.csv, so that a grouped fit can be assembled for its joint refit while
+## the other calls' units are still running. Run two such jobs one after the
+## other, not at once: each rewrites index.csv.
 
 suppressPackageStartupMessages({
   library(bayesnec)
@@ -14,6 +19,11 @@ suppressPackageStartupMessages({
 for (f in list.files("R", full.names = TRUE)) source(f)
 
 mf <- readRDS("manifest.rds")
+keys <- commandArgs(trailingOnly = TRUE)
+if (length(keys) && !all(keys %in% names(mf$calls))) {
+  stop("not a call in the manifest: ",
+       paste(setdiff(keys, names(mf$calls)), collapse = ", "), call. = FALSE)
+}
 unit_dir <- Sys.getenv("GRP_UNITS", "units")
 store <- Sys.getenv("GRP_STORE", "store")
 dir.create(store, showWarnings = FALSE, recursive = TRUE)
@@ -22,7 +32,7 @@ items <- vignette_exprs(mf$vignette)
 index <- list()
 incomplete <- character(0)
 
-for (key in names(mf$calls)) {
+for (key in if (length(keys)) keys else names(mf$calls)) {
   info <- mf$calls[[key]]
   # A joint refit is not assembled from units: it is one model, and it cannot be
   # fitted until the fit it refits is in the store. analysis/run_joint.R fits it
@@ -132,32 +142,26 @@ for (key in names(mf$calls)) {
 
   by_level <- is_factorised_levels(mcl, fn, env)
   fit <- if (identical(fn, "bnec") && !by_level && !is_factorised(mcl, env)) {
-    rec <- model_set_record(mcl$formula, data, mcl$family, env)
-    attach_unit_records(bayesnec:::attach_bnec_record(
-      bayesnec:::attach_failed_models(
-        assemble_models(stats::setNames(units[ok], rows$model[ok]), call_args),
-        failed),
-      rec$requested, rec$attempted, rec$excluded, subs), units[ok])
+    assemble_set(stats::setNames(units[ok], rows$model[ok]), failed, mcl,
+                 data, env, call_args, subs)
   } else if (by_level) {
     plan <- group_plan(mcl, data, env)
-    level_formula <- strip_crf_by(mcl$formula)
+    check_unit_seeds(records, rows, info$target, mcl, env, plan)
     level_fits <- lapply(plan$levels, function(lev) {
       sel <- rows$level == lev & ok
-      lf <- assemble_models(stats::setNames(units[sel], rows$model[sel]), call_args)
-      lvl_failed <- failed[rows$model[rows$level == lev & !ok]]
-      if (length(lvl_failed)) lf <- bayesnec:::attach_failed_models(lf, lvl_failed)
-      # Per level, because bnec() fits each level with its own bnec() call on
-      # its own subset, with the formula without `by`, and check_models() can
-      # drop different equations on different levels.
-      sub_data <- data[plan$grp == lev, , drop = FALSE]
-      penv <- new.env(parent = env)
-      assign(".plan_family", plan$family, envir = penv)
-      rec <- model_set_record(level_formula, sub_data, quote(.plan_family),
-                              penv)
-      attach_unit_records(
-        bayesnec:::attach_bnec_record(lf, rec$requested, rec$attempted,
-                                      rec$excluded, subs),
-        units[sel])
+      # Indexed by row, not by name: one equation can fail at two levels.
+      bad <- which(rows$level == lev & !ok)
+      lvl_failed <- stats::setNames(lapply(bad, function(i) {
+        bayesnec:::failure_record(rows$model[i], records[[i]]$condition)
+      }), rows$model[bad])
+      # Each level's bnec() call records the substitutions made in its own
+      # response.
+      lvl_subs <- Find(Negate(is.null), lapply(units[sel], function(u) {
+        attr(u, "bnec_record")$substitutions
+      }))
+      assemble_level(stats::setNames(units[sel], rows$model[sel]),
+                     lvl_failed, lev, plan, mcl, data, env, call_args,
+                     lvl_subs)
     })
     names(level_fits) <- plan$levels
     assemble_group(level_fits, plan, mcl$formula, data, env)
@@ -176,23 +180,30 @@ for (key in names(mf$calls)) {
     call = info$call_text, stringsAsFactors = FALSE)
 }
 
-# index.csv is rewritten from scratch, so any joint refit row a previous
-# analysis/run_joint.R appended is dropped here and added back when that script
-# runs again behind this one. The order of the chain is what keeps the two
-# writers from disagreeing.
+# Without keys, index.csv is rewritten from scratch, so any joint refit row a
+# previous analysis/run_joint.R appended is dropped here and added back when
+# that script runs again behind this one. The order of the chain is what keeps
+# the two writers from disagreeing.
 if (length(index)) {
-  write.csv(do.call(rbind, index), file.path(store, "index.csv"),
-            row.names = FALSE)
+  index <- do.call(rbind, index)
+  idx_path <- file.path(store, "index.csv")
+  if (length(keys) && file.exists(idx_path)) {
+    old <- utils::read.csv(idx_path, stringsAsFactors = FALSE)
+    index <- rbind(old[!old$key %in% index$key, , drop = FALSE], index)
+  }
+  write.csv(index, idx_path, row.names = FALSE)
 }
 writeLines(c(paste("vignette:", mf$vignette),
              paste("bayesnec:", mf$bayesnec),
              paste("manifest built:", format(mf$built)),
              paste("assembled:", format(Sys.time())),
-             paste("assembly seed:", ASSEMBLY_SEED)),
+             paste("model averages: drawn under each level's seed for a",
+                   "grouped call, the call's seed for another seeded call,",
+                   "and seed", ASSEMBLY_SEED, "for a call without one")),
            file.path(store, "MANIFEST"))
 
 if (length(incomplete)) {
   message("\nincomplete, not written: ", paste(incomplete, collapse = ", "))
   quit(save = "no", status = 1L)
 }
-message("\nstore complete: ", length(index), " fits in ", store, "/")
+message("\nstore complete: ", NROW(index), " fits in ", store, "/")

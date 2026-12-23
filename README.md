@@ -126,19 +126,24 @@ whichever unit came first, so a fit whose call said `"all"` would report
 
 ## The scope of an assembled set
 
-Each equation is identical to the one a single `bnec()` call would have produced:
-a unit passes the vignette's own `seed` through to `brm()`, so the equation
-samples from the same stream whether it was fitted alone or eighteenth in a set.
+Each equation is identical to the one the vignette's `bnec()` call fits. A unit
+passes `brm()` the seed that `bnec()` would pass: the call's own `seed`, or,
+where the call fits the levels of a `by` column separately, the seed that
+`bnec()` derives for that level from `seed` with `group_level_seeds()`.
 
-The model-averaged layer is not identical. `expand_manec()` draws from the
-session's random number stream to build the averaged prediction grid, and a
-session that has just fitted seventeen other equations is at a different point in
-that stream than one that has fitted none. `bayesnec` documents the same thing
-for its own parallel model loop, under *Fitting a model set in parallel*: the
-averaged quantities are not reproduced between a sequential and a parallel run
-even with a seed. `ASSEMBLY_SEED` in `R/assemble.R` is set immediately before
-each combination, which does not make the result equal to a monolithic run but
-does make this one repeatable.
+The model average is drawn as `bnec()` draws it. `expand_manec()` draws from
+the random number stream to compute the pseudo-BMA weights and to choose the
+posterior draws each equation contributes. `bnec()` makes those draws under a
+fixed seed through `with_group_seed()`: the level's seed for a level of a
+grouped fit, and the call's `seed` for any other seeded call. `R/assemble.R`
+makes the same call with the same seed, so an assembled set has the weights
+and weighted draws of the vignette's own call. For a call without a seed,
+`bnec()` draws from the session's stream, which no assembly can reproduce, and
+`ASSEMBLY_SEED` is set before the combination so that the assembly is at
+least repeatable.
+
+The unit file name does not include the seed, so `assemble_store.R` refuses a
+level's unit whose recorded seed is not the level's seed.
 
 ## Display values of an older store
 
