@@ -66,17 +66,31 @@ for (key in keys) {
     cat("\nretained for ", screened$levels[i], " (", length(eqs), "): ",
         paste(eqs, collapse = ", "), "\n", sep = "")
   }
-  crossed <- try(crossed_group_weights(screened), silent = TRUE)
-  if (inherits(crossed, "try-error")) {
-    cat("\ncrossed_group_weights() failed: ", err_text(crossed), "\n", sep = "")
+  cw <- try(crossed_group_weights(screened), silent = TRUE)
+  if (inherits(cw, "try-error")) {
+    cat("\ncrossed_group_weights() failed: ", err_text(cw), "\n", sep = "")
     next
   }
-  m <- as.matrix(crossed)
-  cat("\ncrossed weights, largest first:\n")
-  cut_off <- sort(c(m), decreasing = TRUE)[min(5L, length(m))]
-  idx <- which(m >= cut_off, arr.ind = TRUE)
-  top <- data.frame(row = rownames(m)[idx[, 1L]],
-                    col = colnames(m)[idx[, 2L]],
-                    weight = m[idx])
-  print(top[order(-top$weight), ], row.names = FALSE)
+  cat("\nbest combination: ",
+      paste0(names(cw$best_combination), " ", cw$best_combination,
+             collapse = "  "),
+      " (crossed weight ", sprintf("%.3f", cw$best_weight), ")\n", sep = "")
+  cat("fitted at every level: ", paste(cw$common_models, collapse = ", "),
+      "\n", sep = "")
+  if (!is.null(cw$diagonal)) {
+    cat("rescaled weights of those equations:\n")
+    print(round(cw$diagonal, 3))
+  }
+  # $crossed is an array with one dimension per level, and NULL above a million
+  # cells, so only the two-level case prints as a table of pairs.
+  m <- cw$crossed
+  if (!is.null(m) && length(dim(m)) == 2L) {
+    cat("\ncrossed weights, largest first:\n")
+    cut_off <- sort(c(m), decreasing = TRUE)[min(5L, length(m))]
+    idx <- which(m >= cut_off, arr.ind = TRUE)
+    top <- data.frame(row = rownames(m)[idx[, 1L]],
+                      col = colnames(m)[idx[, 2L]],
+                      weight = m[idx])
+    print(top[order(-top$weight), ], row.names = FALSE)
+  }
 }
