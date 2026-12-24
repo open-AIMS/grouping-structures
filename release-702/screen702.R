@@ -13,6 +13,23 @@ store <- Sys.getenv("GRP_STORE", "store")
 keys <- commandArgs(trailingOnly = TRUE)
 if (!length(keys)) stop("give one or more store keys", call. = FALSE)
 
+# check_sampling() on a grouped fit returns one data frame with a level column,
+# and x$fits is positional, so index both through x$levels.
+level_fit <- function(x, i) x$fits[[i]]
+
+level_models <- function(f) {
+  if (inherits(f, "bayesmanecfit")) rownames(f$mod_stats) else f$model
+}
+
+level_weights <- function(f) {
+  if (!inherits(f, "bayesmanecfit") || is.null(f$mod_stats$wi)) {
+    return(NULL)
+  }
+  stats::setNames(f$mod_stats$wi, rownames(f$mod_stats))
+}
+
+err_text <- function(e) conditionMessage(attr(e, "condition"))
+
 for (key in keys) {
   path <- file.path(store, paste0(key, ".rds"))
   cat("\n==== ", key, " ====\n", sep = "")
@@ -24,38 +41,42 @@ for (key in keys) {
   cat(class(fit)[1L], " with levels ", paste(fit$levels, collapse = ", "),
       "\n", sep = "")
   sampling <- check_sampling(fit)
-  for (lev in names(sampling)) {
-    tab <- sampling[[lev]]
+  for (i in seq_along(fit$levels)) {
+    lev <- fit$levels[i]
+    tab <- sampling[sampling$level == lev, , drop = FALSE]
     cat("\n-- level ", lev, ": ", sum(tab$failed), " of ", nrow(tab),
         " equations fail\n", sep = "")
     print(tab[order(-tab$failed, tab$model),
               intersect(c("model", "failed", "max_rhat", "min_ess",
                           "divergent_ratio"), names(tab))],
           row.names = FALSE)
-    w <- fit$fits[[lev]]$mod_stats$wi
+    w <- level_weights(level_fit(fit, i))
     if (!is.null(w)) {
-      names(w) <- fit$fits[[lev]]$success_models
       cat("weights: ",
           paste0(names(w), " ", sprintf("%.3f", w), collapse = "  "), "\n")
     }
   }
   screened <- try(screen_models(fit, group_action = "per_level"), silent = TRUE)
-  if (!inherits(screened, "try-error")) {
-    for (lev in screened$levels) {
-      eqs <- screened$fits[[lev]]$success_models
-      cat("\nretained for ", lev, " (", length(eqs), "): ",
-          paste(eqs, collapse = ", "), "\n", sep = "")
-    }
-    crossed <- try(crossed_group_weights(screened), silent = TRUE)
-    if (!inherits(crossed, "try-error")) {
-      cat("\ncrossed weights, largest first:\n")
-      flat <- sort(c(as.matrix(crossed)), decreasing = TRUE)
-      idx <- which(as.matrix(crossed) >= flat[min(5L, length(flat))],
-                   arr.ind = TRUE)
-      tab <- data.frame(row = rownames(crossed)[idx[, 1L]],
-                        col = colnames(crossed)[idx[, 2L]],
-                        weight = as.matrix(crossed)[idx])
-      print(tab[order(-tab$weight), ], row.names = FALSE)
-    }
+  if (inherits(screened, "try-error")) {
+    cat("\nscreen_models() failed: ", err_text(screened), "\n", sep = "")
+    next
   }
+  for (i in seq_along(screened$levels)) {
+    eqs <- level_models(level_fit(screened, i))
+    cat("\nretained for ", screened$levels[i], " (", length(eqs), "): ",
+        paste(eqs, collapse = ", "), "\n", sep = "")
+  }
+  crossed <- try(crossed_group_weights(screened), silent = TRUE)
+  if (inherits(crossed, "try-error")) {
+    cat("\ncrossed_group_weights() failed: ", err_text(crossed), "\n", sep = "")
+    next
+  }
+  m <- as.matrix(crossed)
+  cat("\ncrossed weights, largest first:\n")
+  cut_off <- sort(c(m), decreasing = TRUE)[min(5L, length(m))]
+  idx <- which(m >= cut_off, arr.ind = TRUE)
+  top <- data.frame(row = rownames(m)[idx[, 1L]],
+                    col = colnames(m)[idx[, 2L]],
+                    weight = m[idx])
+  print(top[order(-top$weight), ], row.names = FALSE)
 }
