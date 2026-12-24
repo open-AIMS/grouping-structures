@@ -95,7 +95,7 @@ fit_call_of <- function(e) {
 prereq_var <- function(cl, fn_name = fit_fun_name(cl)) {
   mcl <- match.call(get(fn_name, envir = asNamespace("bayesnec")), cl,
                     expand.dots = TRUE)
-  obj <- mcl$object
+  obj <- mcl[[fit_object_arg(fn_name)]]
   if (is.null(obj) || !is.name(obj)) {
     stop(fn_name, "() must be handed a variable that an earlier fit call in ",
          "the vignette assigned.\n  call: ",

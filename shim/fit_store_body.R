@@ -194,21 +194,22 @@ fit_store_rebuild_display <- function(obj) {
 ## the compendium planned against, and that is reported rather than guessed
 ## around.
 fit_store_prereq_key <- function(mcl, fn_name, caller) {
-  if (is.null(mcl$object)) {
-    stop("the fit store needs `object` named or matched in the call to ",
+  arg <- fit_object_arg(fn_name)
+  if (is.null(mcl[[arg]])) {
+    stop("the fit store needs `", arg, "` named or matched in the call to ",
          fn_name, "().", call. = FALSE)
   }
-  obj <- eval(mcl$object, caller)
+  obj <- eval(mcl[[arg]], caller)
   dep <- attr(obj, "fit_store_key")
   if (is.null(dep)) {
     stop("the fit handed to ", fn_name, "() did not come from the fit store.\n",
-         "  object: ", paste(deparse(mcl$object, width.cutoff = 500L),
+         "  object: ", paste(deparse(mcl[[arg]], width.cutoff = 500L),
                              collapse = " "), "\n",
-         "  A joint refit is keyed on the key of the fit it refits, so that fit\n",
-         "  has to be one the store answered. It is not, which means something\n",
+         "  A refit is keyed on the key of the fit it refits, so that fit has\n",
+         "  to be one the store answered. It is not, which means something\n",
          "  between the two calls returned a new object -- screen_models() and\n",
-         "  amend() both do. Refit jointly from the object the fitting call\n",
-         "  returned, or teach the compendium about the step in between.",
+         "  amend() both do. Refit from the object the fitting call returned,\n",
+         "  or teach the compendium about the step in between.",
          call. = FALSE)
   }
   dep

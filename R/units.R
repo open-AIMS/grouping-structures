@@ -171,10 +171,10 @@ group_weights_method <- function(cl, env) {
 ## is one table and an array task is one row of it.
 plan_units <- function(cl, fn_name, data, env) {
   if (fn_name %in% FIT_FUNS_ON_FIT) {
-    # Not an array task at all. A joint refit needs its prerequisite fitted and
-    # assembled first, and no task in the units array can depend on another, so
-    # it runs after the assembly from analysis/run_joint.R.
-    stop("a joint refit is not divided into units and does not run in the ",
+    # Not an array task at all. A refit of a fit needs its prerequisite fitted
+    # and assembled first, and no task in the units array can depend on another,
+    # so it runs after the assembly from analysis/run_joint.R.
+    stop(fn_name, "() is not divided into units and does not run in the ",
          "array; see analysis/run_joint.R.", call. = FALSE)
   }
   if (is_factorised_levels(cl, fn_name, env)) {
@@ -228,7 +228,7 @@ run_unit <- function(cl, fn_name, data, env, level = NA, model = NA, plan = NULL
     # which the vignette's own prefix cannot produce, because the prefix skips
     # every fitting call.
     jcl <- cl
-    jcl$object <- quote(.prereq_fit)
+    jcl[[fit_object_arg(fn_name)]] <- quote(.prereq_fit)
     jenv <- new.env(parent = env)
     assign(".prereq_fit", prereq, envir = jenv)
     return(eval(jcl, jenv))

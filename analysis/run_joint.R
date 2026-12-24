@@ -1,4 +1,5 @@
-## Fit the vignette's joint refits, after the store has been assembled.
+## Fit the vignette's refits of a fitted object, after the store has been
+## assembled.
 ##
 ##   Rscript analysis/run_joint.R [key ...]
 ##
@@ -26,12 +27,12 @@ dir.create(store, showWarnings = FALSE, recursive = TRUE)
 
 jt <- mf$joint
 if (is.null(jt) || !nrow(jt)) {
-  message("no joint refits in the manifest")
+  message("no refits of a fit in the manifest")
   quit(save = "no", status = 0L)
 }
 if (length(args)) {
   jt <- jt[jt$key %in% args, , drop = FALSE]
-  if (!nrow(jt)) stop("none of those keys is a joint refit", call. = FALSE)
+  if (!nrow(jt)) stop("none of those keys refits a fit", call. = FALSE)
 }
 
 # Same backend as the array, and for the same reason: a store that mixed rstan
@@ -157,4 +158,4 @@ if (length(rows) && file.exists(idx_path)) {
   write.csv(do.call(rbind, rows), idx_path, row.names = FALSE)
 }
 
-message("\njoint refits complete: ", nrow(jt), " in ", store, "/")
+message("\nrefits complete: ", nrow(jt), " in ", store, "/")

@@ -103,7 +103,7 @@ manifest$task <- seq_len(nrow(manifest))
 manifest <- manifest[, c("task", "key", "target", "fn", "expr_index",
                          "level", "model")]
 
-# The joint refits are kept out of manifest.csv, which is the array's task list
+# The refits of a fit are kept out of manifest.csv, which is the array's task list
 # and is what hpc/submit.sh sizes the array from. A joint refit cannot be an
 # array task: it needs its prerequisite fitted and assembled, and no task in the
 # array can wait on another. It runs in a job of its own behind the assembly.
@@ -134,7 +134,7 @@ if (nrow(joint_tbl)) {
 message("\n", nrow(manifest), " units across ",
         length(calls) - nrow(joint_tbl), " fit calls")
 if (nrow(joint_tbl)) {
-  message(nrow(joint_tbl), " joint refit(s), run after the assembly: ",
+  message(nrow(joint_tbl), " refit(s) of a fit, run after the assembly: ",
           paste(joint_tbl$target, collapse = ", "))
   message("written: manifest.rds, manifest.csv, manifest_joint.csv")
 } else {
