@@ -21,7 +21,7 @@ U2=$(sbatch --parsable --dependency=afterok:"$I" --array="$tox_range" --time=05:
 U1=$(sbatch --parsable --dependency=afterok:"$I" --array="$other_range" --time=02:30:00 jobs/units702.sbatch)
 A=$(sbatch --parsable --dependency=afterany:"$U2" --time=03:00:00 jobs/assemble702.sbatch "$tox_key")
 B=$(sbatch --parsable --dependency=afterany:"$U1":"$A" --time=04:00:00 jobs/assemble702.sbatch $other_keys)
-S=$(sbatch --parsable --dependency=afterok:"$A" jobs/screen702.sbatch)
+S=$(sbatch --parsable --dependency=afterok:"$A" jobs/screen702.sbatch "$tox_key")
 cat <<TXT
 install + gate:      $I
 units, fits_tox:     $U2  (tasks $tox_range, key $tox_key)
