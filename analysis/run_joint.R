@@ -46,6 +46,23 @@ if (nzchar(cache)) {
 }
 options(mc.cores = as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "4")))
 
+# GRP_REFIT_WORKERS="2,8" refits the equations of a refit_failing() call under a
+# nested plan: the levels over the first number of workers and each level's
+# equations over the second. Unset, the equations are refitted one at a time.
+refit_workers <- Sys.getenv("GRP_REFIT_WORKERS")
+refit_workers <- if (nzchar(refit_workers)) {
+  suppressWarnings(as.integer(strsplit(refit_workers, ",", fixed = TRUE)[[1L]]))
+} else {
+  integer(0)
+}
+if (length(refit_workers) &&
+      (length(refit_workers) != 2L || anyNA(refit_workers) ||
+         any(refit_workers < 1L))) {
+  stop("GRP_REFIT_WORKERS must be two positive integers, such as 2,8; got ",
+       Sys.getenv("GRP_REFIT_WORKERS"), call. = FALSE)
+}
+refit_cores <- as.integer(Sys.getenv("GRP_REFIT_CORES", "4"))
+
 items <- vignette_exprs(mf$vignette)
 rows <- list()
 
@@ -127,11 +144,29 @@ for (i in order(jt$expr_index)) {
          "\n  Re-run analysis/build_manifest.R.", call. = FALSE)
   }
 
+  parallel_refit <- identical(fn, "refit_failing") && length(refit_workers) == 2L
+  if (parallel_refit) {
+    # Under a plan, bayesnec samples each refit's chains in sequence unless the
+    # call supplies cores. The draws do not depend on cores, so it is added to
+    # the evaluated call only, after the key above was computed from the
+    # vignette's own.
+    if (is.null(mcl$cores)) mcl$cores <- refit_cores
+    # A level's model set exceeds future's default limit on what a worker is sent.
+    options(future.globals.maxSize = 32 * 1024^3)
+    future::plan(list(
+      future::tweak(future::multicore, workers = refit_workers[1L]),
+      future::tweak(future::multicore, workers = I(refit_workers[2L]))
+    ))
+    message(sprintf(paste("    levels over %d workers, equations over %d",
+                          "workers each, cores = %d per refit"),
+                    refit_workers[1L], refit_workers[2L], mcl$cores))
+  }
   # Taken out of the environment the prefix left, not from the file, so that a
   # rebinding between the two calls is what gets refitted.
   t0 <- Sys.time()
   fit <- run_unit(mcl, fn, data = NULL, env = env,
                   prereq = get(prereq_var(cl, fn), envir = env))
+  if (parallel_refit) future::plan(future::sequential)
   elapsed <- as.numeric(difftime(Sys.time(), t0, units = "mins"))
   saveRDS(fit, out)
   message(sprintf("    done in %.1f min -> %s  (%s, %.1f MB)", elapsed, out,

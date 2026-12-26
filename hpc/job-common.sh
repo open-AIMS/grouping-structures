@@ -80,6 +80,8 @@ grp_r() {
     --env GRP_UNITS="${GRP_UNITS:-units}" \
     --env GRP_STORE="${GRP_STORE:-store}" \
     --env GRP_ASSEMBLE_RESUME="${GRP_ASSEMBLE_RESUME:-0}" \
+    --env GRP_REFIT_WORKERS="${GRP_REFIT_WORKERS:-}" \
+    --env GRP_REFIT_CORES="${GRP_REFIT_CORES:-4}" \
     --env SLURM_CPUS_PER_TASK="${SLURM_CPUS_PER_TASK:-4}" \
     "$SIF" Rscript "$@"
 }
