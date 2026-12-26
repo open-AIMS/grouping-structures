@@ -46,19 +46,20 @@ if (nzchar(cache)) {
 }
 options(mc.cores = as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", "4")))
 
-# GRP_REFIT_WORKERS="2,8" refits the equations of a refit_failing() call under a
+# GRP_REFIT_WORKERS="2x8" refits the equations of a refit_failing() call under a
 # nested plan: the levels over the first number of workers and each level's
-# equations over the second. Unset, the equations are refitted one at a time.
+# equations over the second. Do not join the numbers with a comma: Singularity's
+# --env splits on commas. Unset, the equations are refitted one at a time.
 refit_workers <- Sys.getenv("GRP_REFIT_WORKERS")
 refit_workers <- if (nzchar(refit_workers)) {
-  suppressWarnings(as.integer(strsplit(refit_workers, ",", fixed = TRUE)[[1L]]))
+  suppressWarnings(as.integer(strsplit(refit_workers, "x", fixed = TRUE)[[1L]]))
 } else {
   integer(0)
 }
 if (length(refit_workers) &&
       (length(refit_workers) != 2L || anyNA(refit_workers) ||
          any(refit_workers < 1L))) {
-  stop("GRP_REFIT_WORKERS must be two positive integers, such as 2,8; got ",
+  stop("GRP_REFIT_WORKERS must be two positive integers, such as 2x8; got ",
        Sys.getenv("GRP_REFIT_WORKERS"), call. = FALSE)
 }
 refit_cores <- as.integer(Sys.getenv("GRP_REFIT_CORES", "4"))

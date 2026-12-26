@@ -14,7 +14,7 @@
 set -euo pipefail
 ROOT=/export/scratch/rfisher/grouping-structures/release-702
 export GRP_STAN_CACHE="$ROOT/stan-cache-702/refit"
-export GRP_REFIT_WORKERS=2,8 GRP_REFIT_CORES=4
+export GRP_REFIT_WORKERS=2x8 GRP_REFIT_CORES=4
 source "$ROOT/jobs/common702.sh"
 grp_check_bayesnec
 key=$(awk -F, 'NR > 1 && $3 == "\"refit_failing\"" { gsub(/"/, "", $1); print $1 }' \
